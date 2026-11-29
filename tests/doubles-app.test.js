@@ -180,7 +180,7 @@ test("doubles: needs four different names", async () => {
 test("doubles: a signed-in club match saves the pairs and the server choice to the server", async () => {
   const f = fake(); const w = boot(f); await settle(20);
   $(w, "#newBtn").click(); $(w, '[data-kind="doubles"]').click();
-  assert.match(text(w), /Ali/); assert.equal($(w, "#dn0"), null, "you are player 1");
+  assert.equal($(w, "#dn0").value, "Ali", "you start as player 1, but the box can be changed");
   type(w, "dn1", "Sam"); type(w, "dn2", "Jo"); type(w, "dn3", "Kai");
   $(w, "#startBtn").click(); await settle(20);
   const ins = f.calls.find(c => c.table === "live_matches" && c.op === "insert").payload;

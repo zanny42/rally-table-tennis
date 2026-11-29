@@ -1545,3 +1545,55 @@ test("delete: the host deletes tournaments from the list, with their results; ot
   assert.equal(B.db.tournaments.length, 0); assert.equal(B.db.matches.length, 0);
   healthy(a, p, p2);
 });
+
+/* ================================================================
+   SCORING A MATCH YOU ARE NOT PLAYING IN
+   ================================================================ */
+test("open players: Maya scores Theo v Priya; the result is theirs and Priya can keep score too", async () => {
+  const { B, maya, theo, priya } = club();
+  const a = await signedPhone(B, maya);
+  click(a, "#newBtn"); await tick();
+  assert.equal($(a, `[data-pa="${maya.id}"]`).getAttribute("aria-pressed"), "true", "you start as orange");
+  click(a, `[data-pa="${theo.id}"]`); await tick();
+  assert.equal($(a, `[data-opp="${theo.id}"]`), null, "Theo can't also be white");
+  click(a, `[data-opp="${priya.id}"]`); await tick();
+  assert.match(text(a), /Theo/); assert.match(text(a), /Priya/);
+  click(a, '[data-best="1"]'); click(a, "#startBtn"); await wait(200);
+  assert.equal(view(a), "game", where(a));
+  const m = B.db.live_matches[0];
+  assert.equal(m.owner, maya.id); assert.equal(m.a_name, "Theo"); assert.equal(m.b_name, "Priya");
+  assert.equal(m.a_user, theo.id); assert.equal(m.b_user, priya.id);
+  const p = await signedPhone(B, priya);
+  click(p, `[data-live="${m.id}"]`); await tick();
+  tap(p, 1); await wait(200);
+  assert.equal(B.db.live_matches[0].games[0], "1", "Priya scores as a player");
+  for (let i = 0; i < 10; i++) tap(a, 1);
+  await wait(400);
+  assert.equal(B.db.matches.length, 1);
+  const r = B.db.matches[0].data;
+  assert.equal(r.a, "Theo"); assert.equal(r.b, "Priya"); assert.equal(r.winner, 1);
+  click(a, "#homeBtn"); await tick();
+  await go(a, "#ladder"); assert.match(text(a), /Priya\s*1020/); assert.doesNotMatch(text(a), /Maya\s*10\d\d/);
+  healthy(a, p);
+});
+
+test("open players: two guests on a signed-in phone, and you can switch back to yourself", async () => {
+  const { B, maya, theo } = club();
+  const a = await signedPhone(B, maya);
+  click(a, "#newBtn"); await tick();
+  click(a, "#aGuestChip"); await tick(); $(a, "#aGuest").value = "Ana";
+  click(a, "#guestChip"); await tick(); $(a, "#oppGuest").value = "Ben";
+  click(a, "#startBtn"); await wait(200);
+  assert.equal(view(a), "game", where(a));
+  const m = B.db.live_matches[0];
+  assert.equal(m.a_name, "Ana"); assert.equal(m.b_name, "Ben"); assert.equal(m.a_user, null); assert.equal(m.b_user, null);
+  click(a, "#leaveBtn"); await tick();
+  click(a, "#newBtn"); await tick();
+  click(a, "#startBtn"); await tick();
+  assert.match($(a, "#newErr").textContent, /opponent/, "orange is you again by default");
+  click(a, "#aGuestChip"); await tick(); click(a, "#startBtn"); await tick();
+  assert.match($(a, "#newErr").textContent, /orange player/);
+  click(a, `[data-pa="${maya.id}"]`); click(a, `[data-opp="${theo.id}"]`); click(a, "#startBtn"); await wait(200);
+  assert.equal(B.db.live_matches.find(x => x.a_name === "Maya").a_user, maya.id);
+  healthy(a);
+});

@@ -382,33 +382,40 @@ function vNew(app) {
   if (d.target !== 21) d.target = 11;
   if (!Array.isArray(d.dn)) d.dn = ["", "", "", ""];
   const dbl = d.kind === "doubles";
-  if (dbl && signed) d.dn[0] = myName();
-  const others = S.profiles.filter(p => p.id !== uid());
+  // you start as orange player 1, but every slot can be changed: you can score a match you're not playing in
+  if (signed && !d.filled) { d.filled = true; if (!d.dn[0]) d.dn[0] = myName(); if (d.aId === undefined && !d.aGuestOn) d.aId = uid(); }
+  const all = signed ? [...S.profiles.filter(p => p.id === uid()), ...S.profiles.filter(p => p.id !== uid())] : [];
+  const aProf = d.aGuestOn ? null : all.find(p => p.id === d.aId) || null;
+  if (aProf && d.opp === aProf.id) d.opp = null;
+  const others = all.filter(p => !aProf || p.id !== aProf.id);
   const opp = d.opp ? others.find(p => p.id === d.opp) : null;
-  const aName = signed ? myName() : d.a, bName = signed ? (opp ? opp.name : d.oppGuest) : d.b;
+  const aName = signed ? (aProf ? aProf.name : d.aGuestOn ? d.aGuest : "") : d.a, bName = signed ? (opp ? opp.name : d.oppGuest) : d.b;
+  const you = p => p && p.id === uid() ? " (you)" : "";
   const dn = d.dn;
   const pairA = dn[0] || dn[1] ? (dn[0] || "?") + " & " + (dn[1] || "?") : "Team orange";
   const pairB = dn[2] || dn[3] ? (dn[2] || "?") + " & " + (dn[3] || "?") : "Team white";
-  const slot = (i, label) => (signed && i === 0)
-    ? `<div class="dslot">${av(dn[0], "a sm")}<span style="min-width:0"><b>${esc(dn[0])}</b><span class="small muted">You</span></span></div>`
-    : `<div class="field"><label for="dn${i}">${label}</label><input class="input" id="dn${i}" maxlength="32" value="${esc(dn[i])}" placeholder="Name"${signed ? ' list="clubNames" autocomplete="off"' : ""}></div>`;
+  const slot = (i, label) => `<div class="field"><label for="dn${i}">${label}</label><input class="input" id="dn${i}" maxlength="32" value="${esc(dn[i])}" placeholder="Name"${signed ? ' list="clubNames" autocomplete="off"' : ""}></div>`;
+  const chips = (side, list, sel, guestOn) => `<div class="chips">
+    ${list.map(p => `<button class="chip" data-${side}="${esc(p.id)}" aria-pressed="${!guestOn && sel === p.id}">${av(p.name)}${esc(p.name)}${you(p)}</button>`).join("")}
+    <button class="chip plain" id="${side === "opp" ? "guestChip" : "aGuestChip"}" aria-pressed="${guestOn}">+ Guest</button></div>`;
   const sv = d.serve, srvNames = sv ? [dn[2], dn[3]] : [dn[0], dn[1]], rcvNames = sv ? [dn[0], dn[1]] : [dn[2], dn[3]];
   const players = dbl ? `
   <div class="r-up d1 teams2">
-    <div class="card pad tcard ta"><span class="between"><span class="tlabel">Team orange</span><span class="small muted">${sv ? "Receives first" : "Serves first"}</span></span><div class="tgrid">${slot(0, "Player 1")}${slot(1, signed ? "Your partner" : "Player 2")}</div></div>
+    <div class="card pad tcard ta"><span class="between"><span class="tlabel">Team orange</span><span class="small muted">${sv ? "Receives first" : "Serves first"}</span></span><div class="tgrid">${slot(0, "Player 1")}${slot(1, "Player 2")}</div></div>
     <span class="vs">VS</span>
     <div class="card pad tcard tb"><span class="between"><span class="tlabel">Team white</span><span class="small muted">${sv ? "Serves first" : "Receives first"}</span></span><div class="tgrid">${slot(2, "Player 1")}${slot(3, "Player 2")}</div></div>
   </div>
-  ${signed ? `<datalist id="clubNames">${others.map(p => `<option value="${esc(p.name)}"></option>`).join("")}</datalist>` : ""}`
+  ${signed ? `<datalist id="clubNames">${all.map(p =>`<option value="${esc(p.name)}"></option>`).join("")}</datalist>` : ""}`
   : signed ? `
   <div class="r-up d1" style="position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px">
-    <div class="card pad" style="display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center">${av(aName, "a")}<b style="font-size:17px;max-width:100%;overflow:hidden;text-overflow:ellipsis">${esc(aName)}</b><span class="small muted">You · orange</span></div>
-    <div class="card pad" style="display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center">${av(bName || "?", "b")}<b style="font-size:17px;max-width:100%;overflow:hidden;text-overflow:ellipsis">${esc(bName || "Pick a player")}</b><span class="small muted">White</span></div>
+    <div class="card pad" style="display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center">${av(aName || "?", "a")}<b style="font-size:17px;max-width:100%;overflow:hidden;text-overflow:ellipsis">${esc(aName || "Pick a player")}</b><span class="small muted">${aProf && aProf.id === uid() ? "You · orange" : "Orange"}</span></div>
+    <div class="card pad" style="display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center">${av(bName || "?", "b")}<b style="font-size:17px;max-width:100%;overflow:hidden;text-overflow:ellipsis">${esc(bName || "Pick a player")}</b><span class="small muted">${opp && opp.id === uid() ? "You · white" : "White"}</span></div>
     <span style="position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:var(--bg);border:1px solid var(--edge-2);display:grid;place-items:center;font-size:13px;font-weight:700">VS</span>
   </div>
-  <div class="field r-up d2"><span class="small muted">Opponent</span><div class="chips">
-    ${others.map(p => `<button class="chip" data-opp="${esc(p.id)}" aria-pressed="${d.opp === p.id}">${av(p.name)}${esc(p.name)}</button>`).join("")}
-    <button class="chip plain" id="guestChip" aria-pressed="${d.guestOn}">+ Guest</button></div>
+  <div class="field r-up d2"><span class="small muted">Orange player</span>${chips("pa", all, d.aId, d.aGuestOn)}
+    ${d.aGuestOn ? `<input class="input" id="aGuest" maxlength="32" placeholder="Guest's name" value="${esc(d.aGuest || "")}" aria-label="Orange guest's name">` : ""}
+  </div>
+  <div class="field r-up d2"><span class="small muted">White player</span>${chips("opp", others, d.opp, d.guestOn)}
     ${d.guestOn ? `<input class="input" id="oppGuest" maxlength="32" placeholder="Guest's name" value="${esc(d.oppGuest)}" aria-label="Guest's name">` : ""}
     ${!others.length && !d.guestOn ? `<p class="note">No one else from your club has signed up yet. Add a guest, or ask a friend to create an account.</p>` : ""}
   </div>` : `
@@ -430,12 +437,13 @@ function vNew(app) {
     <button type="button" data-serve="0" aria-pressed="${d.serve === 0}">${esc(dbl ? pairA : (aName || "Orange"))}</button><button type="button" data-serve="1" aria-pressed="${d.serve === 1}">${esc(dbl ? pairB : (bName || "White"))}</button><button type="button" data-serve="toss">Toss</button></div></div>
   ${picker}
   ${signed ? `<fieldset class="card r-up d4" style="margin:0;padding:6px;display:flex;flex-direction:column;gap:2px"><legend class="small muted" style="padding:0 8px">Who can keep score</legend>
-    ${[["owner", "Only me"], ["players", dbl ? "Me and a white player from the club" : "Both players"], ["club", "Anyone in the club"]].map(([v, l]) => `<label class="radio ${d.keepers === v ? "on" : ""}"><input type="radio" name="keepers" value="${v}" ${d.keepers === v ? "checked" : ""}>${l}</label>`).join("")}
+    ${[["owner", "Only me"], ["players", dbl ? "Me and the players from the club" : "Me and both players"], ["club", "Anyone in the club"]].map(([v, l]) => `<label class="radio ${d.keepers === v ? "on" : ""}"><input type="radio" name="keepers" value="${v}" ${d.keepers === v ? "checked" : ""}>${l}</label>`).join("")}
     <p class="note" style="padding:4px 12px 8px">You also get a 4-digit code that lets anyone else join as scorekeeper.</p></fieldset>` : ""}
   <p class="err" id="newErr"></p>
   <button class="btn r-up d5" id="startBtn">${ICON.play}${dbl ? "Start doubles" : "Start match"}</button>`;
   const keepInputs = () => {
     if ($("#oppGuest")) d.oppGuest = $("#oppGuest").value;
+    if ($("#aGuest")) d.aGuest = $("#aGuest").value;
     if ($("#gA")) { d.a = $("#gA").value; d.b = $("#gB").value; }
     for (let i = 0; i < 4; i++) if ($("#dn" + i)) d.dn[i] = $("#dn" + i).value;
   };
@@ -444,6 +452,8 @@ function vNew(app) {
   app.querySelectorAll("[data-kind]").forEach(b => b.onclick = () => { d.kind = b.dataset.kind; again(); });
   app.querySelectorAll("[data-opp]").forEach(b => b.onclick = () => { d.opp = b.dataset.opp; d.guestOn = false; again(); });
   if ($("#guestChip")) $("#guestChip").onclick = () => { d.guestOn = !d.guestOn; if (d.guestOn) d.opp = null; again(); if ($("#oppGuest")) $("#oppGuest").focus(); };
+  app.querySelectorAll("[data-pa]").forEach(b => b.onclick = () => { d.aId = b.dataset.pa; d.aGuestOn = false; again(); });
+  if ($("#aGuestChip")) $("#aGuestChip").onclick = () => { d.aGuestOn = !d.aGuestOn; if (d.aGuestOn) d.aId = null; again(); if ($("#aGuest")) $("#aGuest").focus(); };
   app.querySelectorAll("[data-best]").forEach(b => b.onclick = () => { d.bestOf = +b.dataset.best; again(); });
   app.querySelectorAll("[data-target]").forEach(b => b.onclick = () => { d.target = +b.dataset.target; again(); });
   app.querySelectorAll("[data-ds]").forEach(b => b.onclick = () => { d.ds = +b.dataset.ds; again(); });
@@ -464,15 +474,15 @@ function vNew(app) {
     keepInputs();
     const err = $("#newErr");
     if (dbl) return startDoubles(d, err);
-    const a = (signed ? myName() : d.a).trim(), b = (signed ? (opp ? opp.name : d.oppGuest) : d.b).trim();
-    if (!a || !b) { err.textContent = signed ? "Pick an opponent or add a guest's name." : "Add a name for both players."; return; }
+    const a = (signed ? (aProf ? aProf.name : d.aGuestOn ? d.aGuest || "" : "") : d.a).trim(), b = (signed ? (opp ? opp.name : d.oppGuest) : d.b).trim();
+    if (!a || !b) { err.textContent = signed ? (!a ? "Pick the orange player or add a guest's name." : "Pick an opponent or add a guest's name.") : "Add a name for both players."; return; }
     if (R.keyOf(a) === R.keyOf(b)) { err.textContent = "The two players need different names."; return; }
     if (!signed) {
       S.game = { id: newId(), remote: false, a, b, bestOf: d.bestOf, target: d.target, firstServer: d.serve, games: [""], status: "live", startedAt: Date.now(), endedAt: null, version: 0, flip: 0 };
       saveLocalGame(); S.screen = null; render(); return;
     }
     const btn = $("#startBtn"); btn.disabled = true;
-    const { data, error } = await sb.from("live_matches").insert({ a_name: a, b_name: b, a_user: uid(), b_user: opp ? opp.id : null, best_of: d.bestOf, target: d.target, first_server: d.serve, keepers: d.keepers }).select().single();
+    const { data, error } = await sb.from("live_matches").insert({ a_name: a, b_name: b, a_user: aProf ? aProf.id : null, b_user: opp ? opp.id : null, best_of: d.bestOf, target: d.target, first_server: d.serve, keepers: d.keepers }).select().single();
     btn.disabled = false;
     if (error || !data) { err.textContent = "Couldn't start the match. Check your connection and try again."; return; }
     S.game = fromRow(data); S.live.unshift(fromRow(data)); S.screen = null; render();
@@ -488,10 +498,12 @@ async function startDoubles(d, err) {
       bestOf: d.bestOf, target: d.target, firstServer: d.serve, games: [""], status: "live", startedAt: Date.now(), endedAt: null, version: 0, flip: 0 };
     saveLocalGame(); S.screen = null; render(); return;
   }
-  const prof = name => S.profiles.find(p => p.id !== uid() && R.keyOf(p.name) === R.keyOf(name));
-  const opp = prof(n[2]) || prof(n[3]);
+  // the club members in each pair (you first, if you're playing) can keep score as players
+  const prof = name => S.profiles.filter(p => R.keyOf(p.name) === R.keyOf(name)).sort((x, y) => (y.id === uid()) - (x.id === uid()))[0];
+  const side = (i, j) => [prof(n[i]), prof(n[j])].filter(Boolean).sort((x, y) => (y.id === uid()) - (x.id === uid()))[0] || null;
+  const mine = side(0, 1), opp = side(2, 3);
   const btn = $("#startBtn"); btn.disabled = true;
-  const row = { kind: "doubles", a_name: n[0], a2_name: n[1], b_name: n[2], b2_name: n[3], picks, a_user: uid(), b_user: opp ? opp.id : null, best_of: d.bestOf, target: d.target, first_server: d.serve, keepers: d.keepers };
+  const row = { kind: "doubles", a_name: n[0], a2_name: n[1], b_name: n[2], b2_name: n[3], picks, a_user: mine ? mine.id : null, b_user: opp ? opp.id : null, best_of: d.bestOf, target: d.target, first_server: d.serve, keepers: d.keepers };
   let res = await sb.from("live_matches").insert(row).select().single();
   if (res.error && res.error.code === "23505") res = await sb.from("live_matches").insert(row).select().single();
   btn.disabled = false;
@@ -818,11 +830,15 @@ function vReport(app) {
     if (dbl) {
       const mine = uid() && rec.bp.some(n => R.keyOf(n) === R.keyOf(myName()));
       const dn = mine ? rec.bp.concat(rec.ap) : rec.ap.concat(rec.bp);
-      S.draft = { kind: "doubles", dn, opp: null, oppGuest: "", guestOn: false, a: "", b: "", bestOf: rec.bestOf, target: rec.target, serve: (rec.firstServer ? 0 : 1) ^ (mine ? 1 : 0), ds: 0, dr: 0, keepers: "players" };
+      S.draft = { kind: "doubles", dn, filled: true, opp: null, oppGuest: "", guestOn: false, a: "", b: "", bestOf: rec.bestOf, target: rec.target, serve: (rec.firstServer ? 0 : 1) ^ (mine ? 1 : 0), ds: 0, dr: 0, keepers: "players" };
       S.screen = "new"; S.report = null; return render();
     }
-    const opp = uid() ? S.profiles.find(p => p.id !== uid() && R.keyOf(p.name) === (R.keyOf(myName()) === rec.aKey ? rec.bKey : rec.aKey)) : null;
-    S.draft = { opp: opp ? opp.id : null, oppGuest: opp ? "" : (R.keyOf(myName()) === rec.aKey ? rec.b : rec.a), guestOn: !opp, a: rec.a, b: rec.b, bestOf: rec.bestOf, serve: rec.firstServer ? 0 : 1, keepers: "players" };
+    // same two players again; you stay orange if you played, and the other side serves first
+    const flip = uid() && R.keyOf(myName()) === rec.bKey;
+    const [ka, kb, na, nb] = flip ? [rec.bKey, rec.aKey, rec.b, rec.a] : [rec.aKey, rec.bKey, rec.a, rec.b];
+    const pf = k => uid() ? S.profiles.find(p => R.keyOf(p.name) === k) : null;
+    const pa = pf(ka), pb = pf(kb);
+    S.draft = { filled: true, aId: pa ? pa.id : null, aGuestOn: !pa, aGuest: pa ? "" : na, opp: pb ? pb.id : null, oppGuest: pb ? "" : nb, guestOn: !pb, a: rec.a, b: rec.b, bestOf: rec.bestOf, target: rec.target, serve: (rec.firstServer ? 0 : 1) ^ (flip ? 1 : 0), keepers: "players" };
     S.screen = "new"; S.report = null; render();
   };
   if ($("#delRec")) {
