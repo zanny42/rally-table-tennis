@@ -64,7 +64,7 @@ function makeBackend() {
   };
   B.emit = emit;
   const isTKeeper = (uid, tid) => !!uid && (db.tournaments.some(t => t.id === tid && t.owner === uid) || db.tournament_keepers.some(k => k.tournament_id === tid && k.user_id === uid));
-  const canScore = (uid, m) => !!uid && (m.owner === uid || m.keepers === "club" || (m.keepers === "players" && (m.a_user === uid || m.b_user === uid))
+  const canScore = (uid, m) => !!uid && (m.owner === uid || m.keepers === "club" || (m.keepers === "players" && [m.a_user, m.b_user, m.a2_user, m.b2_user].includes(uid))
     || (m.keepers === "tournament" && m.tournament_id && isTKeeper(uid, m.tournament_id)) || db.match_keepers.some(k => k.match_id === m.id && k.user_id === uid));
   B.isTKeeper = isTKeeper;
   const publish = m => {
@@ -81,7 +81,7 @@ function makeBackend() {
     db.matches.push({ id: m.id, data, ended_at: data.endedAt, by: m.owner });
   };
   const defaults = {
-    live_matches: uid => ({ id: uuid(), owner: uid, games: [""], status: "live", version: 0, join_code: String(code++), started_at: new Date().toISOString(), updated_at: new Date().toISOString(), ended_at: null, tournament_id: null, round: null, slot: null, a_tp: null, b_tp: null, a_user: null, b_user: null, keepers: "players", first_server: 0, target: 11, best_of: 3, kind: "singles", a2_name: null, b2_name: null, picks: [] }),
+    live_matches: uid => ({ id: uuid(), owner: uid, games: [""], status: "live", version: 0, join_code: String(code++), started_at: new Date().toISOString(), updated_at: new Date().toISOString(), ended_at: null, tournament_id: null, round: null, slot: null, a_tp: null, b_tp: null, a_user: null, b_user: null, a2_user: null, b2_user: null, keepers: "players", first_server: 0, target: 11, best_of: 3, kind: "singles", a2_name: null, b2_name: null, picks: [] }),
     tournaments: uid => ({ id: uuid(), owner: uid, seed: 987654321, join_code: String(code++), status: "live", champion: null, created_at: new Date().toISOString(), ended_at: null, cross_team: false, draw: "random", best_of: 1, target: 11 }),
     tournament_players: () => ({ id: uuid(), joined_round: 0, user_id: null, team: "", position: 0 }),
     profiles: () => ({}), matches: () => ({}), club_admins: () => ({}), match_keepers: () => ({}), tournament_keepers: () => ({})
@@ -105,8 +105,8 @@ function makeBackend() {
   // mirrors supabase/rally6_delete.sql
   const isAdmin = uid => db.club_admins.some(a => a.user_id === uid);
   const mayDelete = (table, r, uid) => !!uid && (table === "live_matches" ? (r.owner === uid || (r.tournament_id && r.games.join("") === "" && isTKeeper(uid, r.tournament_id))
-        || (!r.tournament_id && (isAdmin(uid) || (r.status === "done" && (r.a_user === uid || r.b_user === uid)))))
-    : table === "matches" ? ((r.by === uid || isAdmin(uid) || db.live_matches.some(m => m.id === r.id && !m.tournament_id && [m.owner, m.a_user, m.b_user].includes(uid)))
+        || (!r.tournament_id && (isAdmin(uid) || (r.status === "done" && [r.a_user, r.b_user, r.a2_user, r.b2_user].includes(uid)))))
+    : table === "matches" ? ((r.by === uid || isAdmin(uid) || db.live_matches.some(m => m.id === r.id && !m.tournament_id && [m.owner, m.a_user, m.b_user, m.a2_user, m.b2_user].includes(uid)))
         && !(r.data && r.data.tournamentId && db.tournaments.some(t => t.id === r.data.tournamentId)))
     : table === "tournaments" ? (r.owner === uid || isAdmin(uid)) : table === "tournament_players" ? isTKeeper(uid, r.tournament_id) : false);
   const removeRows = (table, pred) => {
@@ -1358,7 +1358,7 @@ test("doubles: two phones score a club doubles match together and agree on every
 test("doubles: a club member who is not a scorekeeper watches and cannot pick the server", async () => {
   const { B, maya, priya } = club();
   const a = await signedPhone(B, maya), p = await signedPhone(B, priya);
-  const id = await clubDoubles(a, ["Priya", "Theo", "Sam"]);
+  const id = await clubDoubles(a, ["Ana", "Theo", "Sam"]); // Priya is not on court
   await wait(200);
   click(p, `[data-live="${id}"]`); await tick();
   assert.match(text(p), /Watching/);
@@ -1596,4 +1596,30 @@ test("open players: two guests on a signed-in phone, and you can switch back to 
   click(a, `[data-pa="${maya.id}"]`); click(a, `[data-opp="${theo.id}"]`); click(a, "#startBtn"); await wait(200);
   assert.equal(B.db.live_matches.find(x => x.a_name === "Maya").a_user, maya.id);
   healthy(a);
+});
+
+test("open players: in doubles all four club members can keep score, and any of them can delete it after", async () => {
+  const { B, maya, theo, priya } = club();
+  const sam = B.addUser("u-sam", "Sam", "sam@example.com");
+  const a = await signedPhone(B, maya);
+  click(a, "#newBtn"); await tick(); click(a, '[data-kind="doubles"]'); await tick();
+  typeIn(a, "dn0", "Theo"); typeIn(a, "dn1", "Priya"); typeIn(a, "dn2", "Sam"); typeIn(a, "dn3", "Guest Jo");
+  click(a, '[data-best="1"]'); click(a, "#startBtn"); await wait(200);
+  assert.equal(view(a), "game", where(a));
+  const m = B.db.live_matches[0];
+  assert.equal(m.owner, maya.id);
+  assert.equal(JSON.stringify([m.a_user, m.a2_user, m.b_user, m.b2_user]), JSON.stringify([theo.id, priya.id, sam.id, null]));
+  const p = await signedPhone(B, priya), s = await signedPhone(B, sam);
+  click(p, `[data-live="${m.id}"]`); await tick(); tap(p, 0); await wait(200);
+  click(s, `[data-live="${m.id}"]`); await tick(); tap(s, 1); await wait(200);
+  assert.equal(B.db.live_matches[0].games[0], "01", "Priya (orange partner) and Sam (white) both scored");
+  for (let i = 0; i < 10; i++) tap(a, 0);
+  await wait(400);
+  assert.equal(B.db.matches.length, 1);
+  click(p, "#homeBtn"); await tick();
+  await go(p, "#sheets"); await wait(200);
+  assert.ok($(p, "#selStart"), "Priya played, so she can delete it");
+  await selectAndDelete(p, [m.id]);
+  assert.equal(B.db.matches.length, 0); assert.equal(B.db.live_matches.length, 0);
+  healthy(a, p, s);
 });

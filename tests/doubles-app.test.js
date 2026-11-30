@@ -187,6 +187,7 @@ test("doubles: a signed-in club match saves the pairs and the server choice to t
   assert.equal(ins.kind, "doubles");
   assert.deepEqual([ins.a_name, ins.a2_name, ins.b_name, ins.b2_name], ["Ali", "Sam", "Jo", "Kai"]);
   assert.equal(ins.b_user, "u-jo", "a club member on the other side can keep score");
+  assert.equal(ins.a_user, "u-me"); assert.equal(ins.a2_user, null); assert.equal(ins.b2_user, null);
   assert.equal(JSON.stringify(ins.picks), JSON.stringify([{ s: 0, r: 0 }]));
   assert.match(servePill(w, 0), /Ali/);
   for (let i = 0; i < 11; i++) { tap(w, 0); await settle(); }

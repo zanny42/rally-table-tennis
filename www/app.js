@@ -52,7 +52,7 @@ function fromRow(r) {
   const dbl = r.kind === "doubles";
   return {
     id: r.id, remote: true, a: dbl ? R.pairName([r.a_name, r.a2_name]) : r.a_name, b: dbl ? R.pairName([r.b_name, r.b2_name]) : r.b_name,
-    kind: dbl ? "doubles" : "singles", ap: dbl ? [r.a_name, r.a2_name] : null, bp: dbl ? [r.b_name, r.b2_name] : null, picks: dbl ? (r.picks || []) : [], aUser: r.a_user || null, bUser: r.b_user || null,
+    kind: dbl ? "doubles" : "singles", ap: dbl ? [r.a_name, r.a2_name] : null, bp: dbl ? [r.b_name, r.b2_name] : null, picks: dbl ? (r.picks || []) : [], aUser: r.a_user || null, bUser: r.b_user || null, a2User: r.a2_user || null, b2User: r.b2_user || null,
     bestOf: r.best_of, target: r.target, firstServer: r.first_server, keepers: r.keepers, code: r.join_code,
     games: r.games && r.games.length ? r.games.slice() : [""], status: r.status, version: r.version || 0, owner: r.owner,
     startedAt: Date.parse(r.started_at) || Date.now(), endedAt: r.ended_at ? Date.parse(r.ended_at) : null, flip: 0,
@@ -79,7 +79,7 @@ function canScore(g) {
   if (!g.remote) return true;
   const me = uid(); if (!me) return false;
   if (g.keepers === "tournament" && g.tournamentId && isTKeeper(g.tournamentId)) return true;
-  return g.owner === me || g.keepers === "club" || (g.keepers === "players" && (g.aUser === me || g.bUser === me)) || S.joined.has(g.id);
+  return g.owner === me || g.keepers === "club" || (g.keepers === "players" && [g.aUser, g.bUser, g.a2User, g.b2User].includes(me)) || S.joined.has(g.id);
 }
 function isTKeeper(tid) {
   if (!uid()) return false;
@@ -498,12 +498,10 @@ async function startDoubles(d, err) {
       bestOf: d.bestOf, target: d.target, firstServer: d.serve, games: [""], status: "live", startedAt: Date.now(), endedAt: null, version: 0, flip: 0 };
     saveLocalGame(); S.screen = null; render(); return;
   }
-  // the club members in each pair (you first, if you're playing) can keep score as players
-  const prof = name => S.profiles.filter(p => R.keyOf(p.name) === R.keyOf(name)).sort((x, y) => (y.id === uid()) - (x.id === uid()))[0];
-  const side = (i, j) => [prof(n[i]), prof(n[j])].filter(Boolean).sort((x, y) => (y.id === uid()) - (x.id === uid()))[0] || null;
-  const mine = side(0, 1), opp = side(2, 3);
+  // every club member on court is linked to their account, so all of them can keep score as players
+  const prof = name => { const p = S.profiles.find(x => R.keyOf(x.name) === R.keyOf(name)); return p ? p.id : null; };
   const btn = $("#startBtn"); btn.disabled = true;
-  const row = { kind: "doubles", a_name: n[0], a2_name: n[1], b_name: n[2], b2_name: n[3], picks, a_user: mine ? mine.id : null, b_user: opp ? opp.id : null, best_of: d.bestOf, target: d.target, first_server: d.serve, keepers: d.keepers };
+  const row = { kind: "doubles", a_name: n[0], a2_name: n[1], b_name: n[2], b2_name: n[3], picks, a_user: prof(n[0]), a2_user: prof(n[1]), b_user: prof(n[2]), b2_user: prof(n[3]), best_of: d.bestOf, target: d.target, first_server: d.serve, keepers: d.keepers };
   let res = await sb.from("live_matches").insert(row).select().single();
   if (res.error && res.error.code === "23505") res = await sb.from("live_matches").insert(row).select().single();
   btn.disabled = false;
